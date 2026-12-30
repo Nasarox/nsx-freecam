@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="arcanum/tokens.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; margin: 0; overflow: hidden;
+      background: transparent; pointer-events: none; user-select: none;
+      color: var(--arc-text-body);
+      font: var(--arc-text-md) / var(--arc-leading-body) var(--arc-font-body);
+    }
+
+    /* Aide des touches, en bas de l'écran, qui s'efface d'elle-même */
+    .help {
+      position: fixed; left: 50%; bottom: 6vh;
+      transform: translate(-50%, 12px);
+      display: flex; flex-direction: column; align-items: center; gap: var(--arc-space-2);
+      opacity: 0;
+      transition: opacity 360ms var(--arc-ease-out), transform 360ms var(--arc-ease-out);
+    }
+    .help.on { opacity: 1; transform: translate(-50%, 0); }
+    .help .title {
+      font: 600 var(--arc-text-xs) / 1 var(--arc-font-display);
+      letter-spacing: var(--arc-tracking-caps); text-transform: uppercase;
+      color: var(--arc-gold-400);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+    }
+    .help .plate {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: var(--arc-space-2) var(--arc-space-5);
+      max-width: min(1100px, 92vw);
+      padding: var(--arc-space-3) var(--arc-space-5);
+      border-radius: var(--arc-radius-pill);
+      background: linear-gradient(180deg, rgba(21, 18, 12, 0.86), rgba(14, 11, 7, 0.86));
+      border: 1px solid var(--arc-line-strong);
+      box-shadow: var(--arc-shadow-raised), inset 0 1px rgba(201, 162, 90, 0.08);
+    }
+    .row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .row span { color: var(--arc-text-data); font-size: var(--arc-text-sm); }
+    kbd {
+      min-width: 22px; height: 22px; padding: 0 6px;
+      display: inline-grid; place-items: center;
+      border-radius: var(--arc-radius-sm);
+      background: var(--arc-surface-raised);
+      border: 1px solid var(--arc-line-strong);
+      border-bottom-width: 2px;
+      color: var(--arc-text-heading);
+      font: 600 var(--arc-text-xs) / 1 var(--arc-font-body);
+    }
+    .help .again { color: var(--arc-text-body); font-size: var(--arc-text-xs); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.7); }
+
+    /* Légende brève (zoom, filtre, flou) */
+    .caption {
+      position: fixed; left: 50%; top: 7vh;
+      transform: translate(-50%, -6px);
+      padding: 6px var(--arc-space-4);
+      border-radius: var(--arc-radius-pill);
+      background: rgba(14, 11, 7, 0.78);
+      border: 1px solid var(--arc-line);
+      color: var(--arc-text-heading);
+      font: 600 var(--arc-text-sm) / 1.2 var(--arc-font-display);
+      letter-spacing: 0.04em;
+      opacity: 0;
+      transition: opacity 220ms var(--arc-ease-out), transform 220ms var(--arc-ease-out);
+    }
+    .caption.on { opacity: 1; transform: translate(-50%, 0); }
+  </style>
+</head>
+<body>
+  <div class="help" id="help">
+    <div class="title">Caméra libre</div>
+    <div class="plate" id="rows"></div>
+    <div class="again" id="again"></div>
+  </div>
+  <div class="caption" id="caption"></div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      let helpTimer = 0;
+      let captionTimer = 0;
+
+      const detail = (event) => {
+        const value = event && event.detail;
+        if (typeof value === "string") {
+          try { return JSON.parse(value) || {}; } catch (_) { return {}; }
+        }
+        return value || {};
+      };
+
+      function renderHelp(payload) {
+        const rows = $("rows");
+        rows.textContent = "";
+        for (const row of Array.isArray(payload.rows) ? payload.rows : []) {
+          const item = document.createElement("div");
+          item.className = "row";
+          for (const key of Array.isArray(row.keys) ? row.keys : []) {
+            const cap = document.createElement("kbd");
+            cap.textContent = String(key || "?");
+            item.appendChild(cap);
+          }
+          const text = document.createElement("span");
+          text.textContent = String(row.text || "");
+          item.appendChild(text);
+          rows.appendChild(item);
+        }
+        const stays = !(Number(payload.helpMs) > 0);
+        $("again").textContent = payload.helpKey ? (stays ? `${payload.helpKey} pour cacher l'aide` : `${payload.helpKey} pour revoir l'aide`) : "";
+      }
+
+      function showHelp(payload) {
+        clearTimeout(helpTimer);
+        renderHelp(payload);
+        const ms = Number(payload.helpMs) || 0;
+        $("help").classList.add("on");
+        if (ms > 0) helpTimer = setTimeout(() => $("help").classList.remove("on"), ms);
+      }
+
+      function showCaption(payload) {
+        clearTimeout(captionTimer);
+        const text = String(payload.text || "");
+        $("caption").textContent = text;
+        $("caption").classList.toggle("on", Boolean(text));
+        captionTimer = setTimeout(() => $("caption").classList.remove("on"), 1400);
+      }
+
+      function stop() {
+        clearTimeout(helpTimer);
+        clearTimeout(captionTimer);
+        $("help").classList.remove("on");
+        $("caption").classList.remove("on");
+      }
+
+      window.addEventListener("fc-start", (event) => showHelp(detail(event)));
+      window.addEventListener("fc-help", (event) => showHelp(detail(event)));
+      window.addEventListener("fc-help-hide", () => {
+        clearTimeout(helpTimer);
+        $("help").classList.remove("on");
+      });
+      window.addEventListener("fc-caption", (event) => showCaption(detail(event)));
+      window.addEventListener("fc-stop", stop);
+
+      try { callEvent("ready", "{}"); } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
